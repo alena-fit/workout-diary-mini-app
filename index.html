@@ -1,0 +1,691 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#f6f3eb">
+  <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+  <meta http-equiv="Pragma" content="no-cache">
+  <meta http-equiv="Expires" content="0">
+  <title>Дневник тренировок</title>
+  <script defer id="telegram-sdk" src="https://telegram.org/js/telegram-web-app.js"></script>
+  <style>
+    :root {
+      color-scheme: light;
+      --paper: #f6f3eb; --surface: #fffcf6; --sand: #eae2d4;
+      --ink: #253127; --muted: #596356; --olive: #344a37;
+      --leaf: #dce5d2; --line: #ded8cb; --error: #8d3529;
+      font: 16px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--paper); color: var(--ink); }
+    button, input, select { font: inherit; }
+    button { color: inherit; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+    button, input, select { touch-action: manipulation; }
+    :focus-visible { outline: 2px solid #536e42; outline-offset: 3px; }
+    h1, h2, h3, p { margin: 0; }
+    h1, h2, .month, .hero-title { font-family: Georgia, "Times New Roman", serif; font-weight: 400; }
+    h1 { font-size: clamp(2.15rem, 8.5vw, 3.25rem); letter-spacing: -.055em; line-height: 1.02; }
+    h2 { font-size: 1.65rem; letter-spacing: -.035em; line-height: 1.12; }
+    h3 { font-size: 1.02rem; line-height: 1.3; }
+    .hint { color: var(--muted); font-size: .85rem; }
+    .app { max-width: 35rem; margin: auto; padding: 21px 17px calc(88px + max(env(safe-area-inset-bottom), var(--tg-content-safe-area-inset-bottom, 0px))); }
+    header { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; margin: 7px 1px 21px; }
+    header .hint { margin-top: 7px; }
+    #app:focus { outline: 0; }
+    .today, .icon, .subtle, .primary, .secondary, .tab, .day, .list-button {
+      border: 0; min-height: 44px; border-radius: 12px; padding: 8px 12px; background: transparent;
+    }
+    .today { white-space: nowrap; border: 1px solid var(--line); font-size: .83rem; }
+    .icon { width: 44px; flex: 0 0 44px; padding: 0; background: var(--paper); display: inline-grid; place-items: center; font-size: 1.35rem; line-height: 1; }
+    .add { background: var(--leaf); color: var(--olive); font-size: 1.65rem; }
+    .panel { background: var(--surface); border: 1px solid var(--line); border-radius: 22px; padding: 15px; margin-bottom: 12px; }
+    .split { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+    .month { font-size: 1.5rem; letter-spacing: -.025em; }
+    .month::first-letter { text-transform: uppercase; }
+    .month-controls { display: flex; gap: 3px; }
+    .month-controls .icon:not(.add) { background: transparent; }
+    .calendar { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 1px; margin-top: 5px; }
+    .weekday { text-align: center; padding: 5px 0 3px; font-size: .72rem; color: var(--muted); }
+    .day { min-width: 0; position: relative; font-size: .85rem; padding: 0 0 4px; display: grid; place-items: center; }
+    .day[aria-pressed="true"] { background: var(--olive); color: white; }
+    .day.is-today:not([aria-pressed="true"]) { box-shadow: inset 0 0 0 1px #b0bfaa; font-weight: 700; }
+    .day[data-mark]::after { content: ""; position: absolute; bottom: 5px; width: 5px; height: 5px; border-radius: 50%; background: #617954; }
+    .day[data-mark="planned"]::after { background: transparent; border: 1px solid #617954; }
+    .day[data-mark][aria-pressed="true"]::after { border-color: #edf2e8; }
+    .day[data-mark]:not([data-mark="planned"])[aria-pressed="true"]::after { background: #edf2e8; }
+    .hero { position: relative; isolation: isolate; overflow: hidden; color: #fffdf6; background: var(--olive); border: 0; padding: 17px; }
+    .hero::after { content: ""; position: absolute; z-index: -1; width: 190px; height: 190px; border: 1px solid #81917b; border-radius: 45% 55% 60% 40%; top: -76px; right: -85px; transform: rotate(27deg); box-shadow: 0 0 0 14px #78917424, 0 0 0 29px #7891741c, 0 0 0 45px #78917412; }
+    .hero > .hint { color: #edf1e8; margin-bottom: 6px; }
+    .hero-title { font-size: 1.85rem; letter-spacing: -.04em; line-height: 1.13; }
+    .hero .details { color: #edf1e8; font-size: .86rem; margin-top: 6px; }
+    .hero .primary { margin-top: 14px; background: #faf6ea; color: var(--olive); width: 100%; }
+    .hero .secondary { color: #fffdf6; border-color: #a4af9d; margin-top: 7px; width: 100%; }
+    .primary { background: var(--olive); color: white; font-weight: 650; }
+    .secondary { border: 1px solid var(--line); font-weight: 550; }
+    .subtle { color: var(--olive); padding-inline: 8px; text-decoration: underline; text-underline-offset: 3px; }
+    .full { width: 100%; }
+    .list-button { display: flex; width: 100%; justify-content: space-between; align-items: center; text-align: left; gap: 10px; background: var(--paper); margin-top: 7px; }
+    .list-button[data-current="true"] { background: var(--leaf); }
+    .history-row { margin-top: 8px; }
+    .quick { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .quick button { margin: 0; border: 1px solid var(--line); padding: 13px 10px; border-radius: 17px; display: grid; gap: 3px; }
+    .quick strong { font-size: .88rem; }
+    .quick .hint { font-size: .75rem; }
+    .preview { margin: 12px 0; }
+    .preview summary { cursor: pointer; padding: 9px 0; font-size: .88rem; }
+    .preview ol { margin: 4px 0 3px; padding-left: 24px; }
+    .preview li { margin: 3px 0; font-size: .85rem; }
+    .nav { position: fixed; bottom: 0; left: 50%; transform: translateX(-50%); width: min(100%, 35rem); background: var(--surface); display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; border: 1px solid var(--line); border-bottom: 0; border-radius: 19px 19px 0 0; padding: 6px 9px calc(5px + max(env(safe-area-inset-bottom), var(--tg-content-safe-area-inset-bottom, 0px))); z-index: 3; }
+    .tab { font-size: .73rem; display: grid; justify-items: center; padding: 3px; gap: 1px; }
+    .tab[aria-current="page"] { color: var(--olive); background: var(--leaf); font-weight: 700; }
+    .tab-icon { width: 21px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.65; stroke-linecap: round; stroke-linejoin: round; }
+    .form { display: grid; gap: 10px; }
+    .form label { display: grid; gap: 5px; font-size: .86rem; }
+    select, input[type="number"] { color: var(--ink); background: var(--paper); border: 1px solid var(--line); border-radius: 9px; min-height: 44px; padding: 6px 8px; width: 100%; font-size: 1rem; }
+    .set { display: grid; grid-template-columns: 1.15rem minmax(0, 1fr) minmax(0, 1fr) 44px 44px; gap: 5px; align-items: center; margin: 5px 0; }
+    .set.cardio { grid-template-columns: 1.15rem minmax(0, 1fr) 44px 44px; }
+    .set .icon { font-size: 1rem; border-radius: 9px; }
+    .set label { display: grid; gap: 2px; color: var(--muted); font-size: .71rem; }
+    .set label + .icon, .set .check, .set > span:first-child { align-self: end; }
+    .set > span:first-child { font-size: .78rem; min-height: 44px; display: grid; place-items: center; }
+    .check { font-size: 1.1rem; border: 1px solid var(--line); }
+    .check[aria-pressed="true"] { background: var(--leaf); color: #253c29; border-color: #a2b795; }
+    .set[aria-invalid="true"] input:invalid, .set[aria-invalid="true"] input:placeholder-shown { border-color: var(--error); }
+    .editor-actions { display: grid; gap: 8px; }
+    .exercise-actions { display: flex; flex-wrap: wrap; margin-top: 5px; }
+    .danger { color: var(--error); }
+    .error { color: var(--error); margin: 9px 0; font-size: .87rem; }
+    .toast { position: fixed; z-index: 6; bottom: calc(70px + env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%); width: max-content; max-width: calc(100% - 34px); border-radius: 12px; padding: 9px 13px; background: var(--olive); color: white; font-size: .85rem; }
+    .toast:empty, [hidden] { display: none; }
+    dialog { border: 1px solid var(--line); border-radius: 22px; color: var(--ink); background: var(--surface); width: min(calc(100% - 28px), 29rem); max-height: 85dvh; padding: 17px; }
+    dialog::backdrop { background: #19271e80; }
+    dialog .form { margin-top: 12px; }
+    .progress { margin: 12px 0; overflow-x: auto; }
+    .chart { display: flex; align-items: flex-end; justify-content: flex-start; gap: 7px; min-width: min-content; }
+    .bar { width: 43px; flex: 0 0 43px; display: grid; gap: 3px; text-align: center; align-content: end; font-size: .72rem; }
+    .bar i { background: var(--leaf); border: 1px solid #aebfa5; border-radius: 6px 6px 0 0; display: block; }
+    .bar:last-child i { background: var(--olive); border-color: var(--olive); }
+    .bar time { color: var(--muted); }
+    .result-row { display: grid; gap: 2px; padding: 8px 0; border-top: 1px solid var(--line); font-size: .86rem; }
+    .result-row:first-child { border-top: 0; }
+    @media (min-width: 470px) { .app { padding-inline: 24px; } .panel { padding: 17px; } }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <main id="app" tabindex="-1" aria-busy="true">
+      <header><h1>Дневник тренировок</h1></header>
+      <section class="panel"><p role="status">Загружаю тренировки…</p></section>
+    </main>
+  </div>
+  <nav class="nav" id="nav" aria-label="Разделы дневника" hidden></nav>
+  <dialog id="dialog" aria-labelledby="dialog-title"></dialog>
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  <script type="application/json" id="local-data">{"calendar":{"weekStartsOn":1},"startLabel":"Начать тренировку","exercises":[{"id":"bridge","name":"Ягодичный мост","kind":"strength"},{"id":"rdl","name":"Румынская тяга","kind":"strength"},{"id":"smith","name":"Присед в Смите","kind":"strength"},{"id":"abduction","name":"Разведение бёдер","kind":"strength"},{"id":"curl","name":"Сгибание ног в тренажёре","kind":"strength"},{"id":"extension","name":"Гиперэкстензия","kind":"strength"},{"id":"calf","name":"Подъём на носки сидя","kind":"strength"},{"id":"pulldown","name":"Вертикальная тяга","kind":"strength"},{"id":"row","name":"Горизонтальная тяга","kind":"strength"},{"id":"press","name":"Жим гантелей","kind":"strength"},{"id":"raise","name":"Разведение гантелей в стороны","kind":"strength"},{"id":"elliptical","name":"Эллипс","kind":"cardio"},{"id":"bike","name":"Велотренажёр","kind":"cardio"},{"id":"stepper","name":"Степпер","kind":"cardio"}],"templates":[{"id":"full","name":"Всё тело","exercises":[{"exerciseId":"smith","sets":[{"weight":20,"reps":15},{"weight":20,"reps":15},{"weight":20,"reps":15}]},{"exerciseId":"bridge","sets":[{"weight":60,"reps":15},{"weight":60,"reps":15},{"weight":60,"reps":15}]},{"exerciseId":"pulldown","sets":[{"weight":25,"reps":15},{"weight":25,"reps":15}]},{"exerciseId":"press","sets":[{"weight":4,"reps":15},{"weight":4,"reps":15}]}]},{"id":"cardio","name":"Кардио","exercises":[{"exerciseId":"elliptical","sets":[{"minutes":20}]},{"exerciseId":"bike","sets":[{"minutes":20}]}]},{"id":"lower","name":"Ноги и ягодицы","exercises":[{"exerciseId":"bridge","sets":[{"weight":65,"reps":16},{"weight":65,"reps":16},{"weight":65,"reps":16}]},{"exerciseId":"rdl","sets":[{"weight":35,"reps":15},{"weight":35,"reps":15},{"weight":35,"reps":15}]},{"exerciseId":"smith","sets":[{"weight":20,"reps":15},{"weight":20,"reps":15},{"weight":20,"reps":15}]},{"exerciseId":"abduction","sets":[{"weight":78,"reps":14},{"weight":78,"reps":14}]}]},{"id":"legs","name":"Только ноги","exercises":[{"exerciseId":"smith","sets":[{"weight":20,"reps":15},{"weight":20,"reps":15},{"weight":20,"reps":15}]},{"exerciseId":"curl","sets":[{"weight":24,"reps":12},{"weight":24,"reps":12},{"weight":24,"reps":12}]},{"exerciseId":"calf","sets":[{"weight":15,"reps":15},{"weight":15,"reps":15},{"weight":15,"reps":15}]}]},{"id":"glutes","name":"Только ягодицы","exercises":[{"exerciseId":"bridge","sets":[{"weight":65,"reps":16},{"weight":65,"reps":16},{"weight":65,"reps":16}]},{"exerciseId":"extension","sets":[{"weight":10,"reps":15},{"weight":10,"reps":15},{"weight":10,"reps":15}]},{"exerciseId":"abduction","sets":[{"weight":78,"reps":14},{"weight":78,"reps":14},{"weight":78,"reps":14}]}]},{"id":"upper","name":"Верх тела","exercises":[{"exerciseId":"pulldown","sets":[{"weight":25,"reps":15},{"weight":25,"reps":15}]},{"exerciseId":"row","sets":[{"weight":24,"reps":15},{"weight":24,"reps":15}]},{"exerciseId":"press","sets":[{"weight":4,"reps":15},{"weight":4,"reps":15}]},{"exerciseId":"raise","sets":[{"weight":3,"reps":12},{"weight":3,"reps":12}]}]}],"examples":[{"id":"demo-1","dayOffset":-17,"templateId":"lower","results":{"bridge":[[55,15],[60,15],[60,16]],"rdl":[[30,16],[30,18]],"smith":[[20,15],[20,15]],"abduction":[[72,14],[72,14]]}},{"id":"demo-2","dayOffset":-12,"templateId":"glutes","results":{"bridge":[[60,16],[65,16],[65,17]],"extension":[[10,15],[10,15]],"abduction":[[75,14],[75,15]]}},{"id":"demo-3","dayOffset":-7,"templateId":"lower","results":{"bridge":[[65,16],[67.5,16],[67.5,18]],"rdl":[[32.5,16],[32.5,18]],"smith":[[20,15],[20,16]],"abduction":[[78,14],[78,14]]}},{"id":"demo-4","dayOffset":-3,"templateId":"full","results":{"smith":[[20,15],[20,16]],"bridge":[[65,18],[70,16],[70,18]],"pulldown":[[25,15],[27.5,15]],"press":[[4,15],[4,16]]}},{"id":"demo-5","dayOffset":0,"templateId":"lower"}]}</script>
+  <script>
+
+    "use strict";
+
+    const app = document.querySelector("#app");
+    const nav = document.querySelector("#nav");
+    const dialog = document.querySelector("#dialog");
+    const toast = document.querySelector("#toast");
+    const storageKey = "alena.workout-tracker.v1";
+    const monthFormat = new Intl.DateTimeFormat("ru", { month: "long", year: "numeric" });
+    const dateFormat = new Intl.DateTimeFormat("ru", { day: "numeric", month: "long" });
+    const shortFormat = new Intl.DateTimeFormat("ru", { day: "2-digit", month: "2-digit" });
+    const fullFormat = new Intl.DateTimeFormat("ru", { day: "numeric", month: "long", year: "numeric", weekday: "long" });
+    const numberFormat = new Intl.NumberFormat("ru", { maximumFractionDigits: 2 });
+    const states = { planned: "Запланирована", active: "В процессе", completed: "Завершена" };
+    const tabs = [
+      { id: "home", name: "Календарь", icon: '<rect x="4" y="5" width="16" height="15" rx="3"/><path d="M4 10h16M8 3v4m8-4v4"/>' },
+      { id: "history", name: "История", icon: '<circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/>' },
+      { id: "progress", name: "Прогресс", icon: '<path d="M4 5v15h16M7 15l4-4 3 2 5-6"/>' }
+    ];
+
+    let catalog;
+    let sessions = [];
+    let selectedDay = dayKey(new Date());
+    let displayedMonth = monthStart(asDate(selectedDay));
+    let selectedSessionId = null;
+    let progressId = null;
+    let metric = "weight";
+    let view = "home";
+    let viewSessionId = null;
+    let detailReturn = "history";
+    let toastTimer;
+    let savingFailed = false;
+
+    function initializeTelegram() {
+      const telegram = window.Telegram?.WebApp;
+      telegram?.ready();
+      telegram?.expand();
+    }
+
+    if (window.Telegram?.WebApp) initializeTelegram();
+    else document.querySelector("#telegram-sdk")?.addEventListener("load", initializeTelegram, { once: true });
+
+    function dayKey(date) {
+      const month = String(date.getMonth() + 1).padStart(2, "0");
+      const day = String(date.getDate()).padStart(2, "0");
+      return `${date.getFullYear()}-${month}-${day}`;
+    }
+
+    function asDate(key) {
+      const [year, month, day] = key.split("-").map(Number);
+      return new Date(year, month - 1, day, 12);
+    }
+
+    function monthStart(date) {
+      return new Date(date.getFullYear(), date.getMonth(), 1, 12);
+    }
+
+    function safe(value) {
+      return String(value ?? "").replace(/[&<>"']/g, symbol => ({
+        "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+      })[symbol]);
+    }
+
+    function number(value) {
+      return numberFormat.format(value);
+    }
+
+    function definition(id) {
+      return catalog.exercises.find(exercise => exercise.id === id);
+    }
+
+    function template(id) {
+      return catalog.templates.find(item => item.id === id);
+    }
+
+    function title(session) {
+      return template(session.templateId)?.name ?? "Тренировка";
+    }
+
+    function notify(message) {
+      clearTimeout(toastTimer);
+      toast.textContent = message;
+      toastTimer = setTimeout(() => { toast.textContent = ""; }, 3400);
+    }
+
+    function persist() {
+      try {
+        localStorage.setItem(storageKey, JSON.stringify({ sessions }));
+        savingFailed = false;
+      } catch {
+        savingFailed = true;
+        notify("Устройство не сохранило изменения.");
+      }
+      const notice = document.querySelector("#storage-notice");
+      if (notice) notice.hidden = !savingFailed;
+    }
+
+    function newSession(templateId, date, status, id = null) {
+      return {
+        id: id ?? (window.crypto?.randomUUID?.() || `session-${Date.now()}-${Math.random().toString(36).slice(2)}`),
+        templateId, date, status,
+        exercises: template(templateId).exercises.map(exercise => ({
+          exerciseId: exercise.exerciseId,
+          sets: exercise.sets.map(set => ({ ...set, done: false }))
+        }))
+      };
+    }
+
+    function exampleSession(example) {
+      const date = asDate(dayKey(new Date()));
+      date.setDate(date.getDate() + example.dayOffset);
+      const session = newSession(example.templateId, dayKey(date), example.results ? "completed" : "planned", example.id);
+      session.demo = true;
+      if (example.results) {
+        session.exercises = Object.entries(example.results).map(([exerciseId, results]) => ({
+          exerciseId,
+          sets: results.map(([first, reps]) => definition(exerciseId).kind === "cardio"
+            ? { minutes: first, done: true } : { weight: first, reps, done: true })
+        }));
+      }
+      return session;
+    }
+
+    async function fetchCatalog(signal) {
+      const response = await fetch("data.json?v=" + Date.now(), { cache: "no-store", signal });
+      if (!response.ok) throw new Error("Data unavailable");
+      return response.json();
+    }
+
+
+    async function load() {
+      app.setAttribute("aria-busy", "true");
+      app.innerHTML = '<header><h1>Дневник тренировок</h1></header><section class="panel"><p role="status">Загружаю тренировки…</p></section>';
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 8000);
+      try {
+        const data = window.location.protocol === "file:"
+          ? JSON.parse(document.querySelector("#local-data").textContent)
+          : await fetchCatalog(controller.signal);
+        if (!data.exercises?.length || !data.templates?.length || !Array.isArray(data.examples)) {
+          throw new Error("Invalid data");
+        }
+        catalog = data;
+      } catch {
+        app.innerHTML = `<header><h1>Дневник тренировок</h1></header>
+          <section class="panel form"><h2>Данные недоступны</h2>
+          <p class="hint">Проверь, что оба файла лежат в одной папке на веб-сервере, и попробуй ещё раз.</p>
+          <button class="primary" data-action="retry">Повторить загрузку</button></section>`;
+        return;
+      } finally {
+        clearTimeout(timeout);
+        app.removeAttribute("aria-busy");
+      }
+      try {
+        const saved = JSON.parse(localStorage.getItem(storageKey));
+        sessions = Array.isArray(saved?.sessions) ? saved.sessions : catalog.examples.map(exampleSession);
+      } catch {
+        sessions = catalog.examples.map(exampleSession);
+      }
+      render();
+    }
+
+    function heading(name, subtitle = "", button = "") {
+      return `<header><div><h1>${name}</h1>${subtitle ? `<p class="hint">${subtitle}</p>` : ""}</div>${button}</header>`;
+    }
+
+    function render() {
+      const pages = { home: homePage, history: historyPage, progress: progressPage, editor: editorPage, detail: detailPage };
+      app.innerHTML = pages[view]() + `<p class="error" id="storage-notice" role="status" ${savingFailed ? "" : "hidden"}>Изменения могут пропасть при закрытии. Проверь, доступно ли хранилище на этом устройстве.</p>`;
+      nav.hidden = view === "editor" || view === "detail";
+      nav.innerHTML = tabs.map(tab => `<button class="tab" data-action="view" data-value="${tab.id}" ${view === tab.id ? 'aria-current="page"' : ""}>
+        <svg class="tab-icon" viewBox="0 0 24 24" aria-hidden="true">${tab.icon}</svg>${tab.name}</button>`).join("");
+    }
+
+    function go(next) {
+      view = next;
+      render();
+      window.scrollTo(0, 0);
+      app.focus({ preventScroll: true });
+    }
+
+    function calendarPage() {
+      const start = displayedMonth;
+      const days = new Date(start.getFullYear(), start.getMonth() + 1, 0).getDate();
+      const weekdays = ["Вс", "Пн", "Вт", "Ср", "Чт", "Пт", "Сб"];
+      const firstDay = catalog.calendar?.weekStartsOn ?? 1;
+      const blanks = (start.getDay() - firstDay + 7) % 7;
+      const marks = new Map();
+      for (const session of sessions) {
+        if (marks.get(session.date) !== "completed") marks.set(session.date, session.status);
+      }
+      const dates = Array.from({ length: days }, (_, index) => {
+        const date = new Date(start.getFullYear(), start.getMonth(), index + 1, 12);
+        const key = dayKey(date);
+        const today = key === dayKey(new Date());
+        const mark = marks.get(key);
+        return `<button class="day${today ? " is-today" : ""}" data-action="day" data-value="${key}" ${mark ? `data-mark="${safe(mark)}"` : ""}
+          ${today ? 'aria-current="date"' : ""} aria-pressed="${key === selectedDay}" aria-label="${safe(fullFormat.format(date))}${mark ? ", тренировка" : ""}">${index + 1}</button>`;
+      }).join("");
+      return `<section class="panel" aria-label="Календарь тренировок">
+        <div class="split"><div><p class="hint">Календарь</p><div class="month" aria-live="polite">${safe(monthFormat.format(start).replace(/ г\.$/, ""))}</div></div>
+        <div class="month-controls"><button class="icon" data-action="month" data-value="-1" aria-label="Предыдущий месяц">‹</button>
+        <button class="icon" data-action="month" data-value="1" aria-label="Следующий месяц">›</button>
+        <button class="icon add" data-action="plan" aria-label="Запланировать тренировку на выбранный день">+</button></div></div>
+        <div class="calendar">${Array.from({ length: 7 }, (_, index) => `<span class="weekday">${weekdays[(index + firstDay) % 7]}</span>`).join("")}${"<span></span>".repeat(blanks)}${dates}</div></section>`;
+    }
+
+    function preview(session) {
+      return `<details class="preview"><summary>Упражнения · ${session.exercises.length}</summary><ol>${session.exercises.map(exercise =>
+        `<li>${safe(definition(exercise.exerciseId)?.name)} · ${exercise.sets.length} ${definition(exercise.exerciseId)?.kind === "cardio" ? "отрез." : "подх."}</li>`
+      ).join("")}</ol></details>`;
+    }
+
+    function historyList() {
+      return sessions.filter(session => session.status === "completed").sort((a, b) => b.date.localeCompare(a.date) || (b.finishedAt ?? 0) - (a.finishedAt ?? 0));
+    }
+
+    function homePage() {
+      const daySessions = sessions.filter(session => session.date === selectedDay);
+      const session = daySessions.find(item => item.id === selectedSessionId)
+        ?? daySessions.find(item => item.status !== "completed") ?? daySessions[0];
+      const startLabel = safe(catalog.startLabel || "Начать тренировку");
+      const dayLabel = safe(dateFormat.format(asDate(selectedDay)));
+      let card = `<h2 class="hero-title">Тренировка выбранного дня</h2>
+        <p class="details">Выбери тип тренировки, чтобы открыть упражнения.</p>
+        <button class="primary" data-action="start">${startLabel}</button>`;
+      if (session?.status === "completed") {
+        card = `<h2 class="hero-title">${safe(title(session))}</h2><p class="details">Завершена${session.demo ? " · пример" : ""}</p>
+          <button class="primary" data-action="detail" data-value="${safe(session.id)}">Посмотреть тренировку</button>
+          <button class="secondary" data-action="start">${startLabel}</button>`;
+      } else if (session) {
+        card = `<h2 class="hero-title">${safe(title(session))}</h2>
+          <p class="details">${states[session.status]}${session.demo ? " · пример" : ""}</p>${preview(session)}
+          <button class="primary" data-action="start" data-value="${safe(session.id)}">${session.status === "active" ? "Продолжить тренировку" : startLabel}</button>
+          ${session.status === "planned" ? `<button class="secondary" data-action="edit" data-value="${safe(session.id)}">Изменить упражнения</button>` : ""}`;
+      }
+      const dayList = daySessions.length > 1 ? `<section class="panel" aria-label="Все тренировки дня">${daySessions.map(item =>
+        `<button class="list-button" data-current="${item === session}" data-action="pick-session" data-value="${safe(item.id)}"><strong>${safe(title(item))}</strong><span class="hint">${states[item.status]}</span></button>`
+      ).join("")}</section>` : "";
+      const last = historyList()[0];
+      return heading("Дневник<br>тренировок", "", '<button class="today" data-action="today">Сегодня</button>')
+        + calendarPage() + `<section class="panel hero"><p class="hint">${dayLabel}</p>${card}</section>` + dayList
+        + `<div class="quick">
+          <button class="list-button" data-action="view" data-value="history"><strong>История</strong><span class="hint">${last ? `Последняя · ${safe(shortFormat.format(asDate(last.date)))}` : "Завершённые тренировки"}</span></button>
+          <button class="list-button" data-action="view" data-value="progress"><strong>Прогресс</strong><span class="hint">Динамика по упражнениям</span></button>
+        </div>`;
+    }
+
+    function historyPage() {
+      const history = historyList();
+      const cards = history.map(session => `<button class="list-button history-row" data-action="detail" data-value="${safe(session.id)}">
+        <span><strong>${safe(title(session))}</strong><br><span class="hint">${safe(fullFormat.format(asDate(session.date)))}${session.demo ? " · пример" : ""}</span></span><span aria-hidden="true">›</span></button>`).join("");
+      return heading("История тренировок") + `<section class="panel">${cards || '<p class="hint">Здесь появятся завершённые тренировки.</p>'}
+        ${sessions.some(session => session.demo) ? '<button class="subtle" data-action="remove-demos">Удалить демонстрационные записи</button>' : ""}</section>`;
+    }
+
+    function setResult(set, kind) {
+      return kind === "cardio"
+        ? `${number(set.minutes)} мин`
+        : `${number(set.weight)} кг × ${number(set.reps)}`;
+    }
+
+    function detailPage() {
+      const session = sessions.find(item => item.id === viewSessionId);
+      const cards = session.exercises.map(exercise => {
+        const entry = definition(exercise.exerciseId);
+        return `<section class="panel"><h3>${safe(entry?.name)}</h3>
+          <p class="hint">${exercise.sets.map(set => safe(setResult(set, entry?.kind))).join(" · ")}</p></section>`;
+      }).join("");
+      return heading(safe(title(session)), safe(fullFormat.format(asDate(session.date))) + (session.demo ? " · пример" : ""),
+        '<button class="icon" data-action="back-detail" aria-label="Назад">‹</button>') + cards;
+    }
+
+    function progressPage() {
+      const timeline = historyList().reverse();
+      const recorded = new Set(timeline.flatMap(session => session.exercises.map(exercise => exercise.exerciseId)));
+      if (!recorded.has(progressId)) {
+        progressId = recorded.has("bridge") ? "bridge" : recorded.values().next().value;
+      }
+      const head = heading("Прогресс по упражнениям");
+      if (!progressId) return head + '<section class="panel"><p class="hint">Заверши тренировку, чтобы увидеть динамику.</p></section>';
+      const entry = definition(progressId);
+      const cardio = entry.kind === "cardio";
+      const field = cardio ? "minutes" : metric;
+      const unit = { minutes: "мин", reps: "повт.", weight: "кг" }[field];
+      const label = { minutes: "Длительность за тренировку", reps: "Максимум повторений за подход", weight: "Максимальный вес за подход" }[field];
+      const points = timeline.map(session => {
+        const sets = session.exercises.filter(exercise => exercise.exerciseId === progressId).flatMap(exercise => exercise.sets);
+        if (!sets.length) return null;
+        const values = sets.map(set => set[field]);
+        const value = cardio ? values.reduce((total, current) => total + current, 0) : Math.max(...values);
+        return { session, sets, value };
+      }).filter(Boolean);
+      const max = Math.max(...points.map(point => point.value), 1);
+      const bars = points.slice(-8).map(point => `<div class="bar" title="${safe(fullFormat.format(asDate(point.session.date)))}${point.session.demo ? " · пример" : ""}">
+        <strong>${number(point.value)}</strong><i style="height:${Math.max(3, Math.round(point.value / max * 82))}px" aria-hidden="true"></i>
+        <time datetime="${safe(point.session.date)}">${safe(shortFormat.format(asDate(point.session.date)))}</time></div>`).join("");
+      return head + `<section class="panel"><div class="form"><label>Упражнение<select id="progress-exercise">
+        ${catalog.exercises.filter(exercise => recorded.has(exercise.id)).map(exercise => `<option value="${safe(exercise.id)}" ${exercise.id === progressId ? "selected" : ""}>${safe(exercise.name)}</option>`).join("")}</select></label>
+        ${cardio ? "" : `<label>Показатель<select id="progress-metric"><option value="weight" ${metric === "weight" ? "selected" : ""}>Вес</option><option value="reps" ${metric === "reps" ? "selected" : ""}>Повторения</option></select></label>`}</div>
+        <div class="progress"><p class="hint">${label} · ${unit}${points.some(point => point.session.demo) ? " · есть примеры" : ""}</p>
+        <div class="chart" aria-label="${label}">${bars}</div></div></section><section class="panel"><h3>Подходы по датам</h3>
+        ${points.reverse().map(point => `<div class="result-row"><strong>${safe(fullFormat.format(asDate(point.session.date)))}${point.session.demo ? " · пример" : ""}</strong>
+          <span class="hint">${point.sets.map(set => safe(setResult(set, entry.kind))).join(" · ")}</span></div>`).join("")}</section>`;
+    }
+
+    function currentSession() {
+      return sessions.find(item => item.id === viewSessionId);
+    }
+
+    function editorPage() {
+      const session = currentSession();
+      const active = session.status === "active";
+      const subheading = `${safe(dateFormat.format(asDate(session.date)))} · ${active ? "В процессе" : "План тренировки"}`;
+      const cards = session.exercises.map((exercise, exerciseIndex) => {
+        const entry = definition(exercise.exerciseId);
+        const cardio = entry.kind === "cardio";
+        const fields = cardio
+          ? [{ key: "minutes", label: "Минуты", min: 0.1, max: 1440, step: 0.1 }]
+          : [{ key: "weight", label: "Вес, кг", min: 0, max: 9999, step: 0.01 }, { key: "reps", label: "Повторения", min: 1, max: 9999, step: 1 }];
+        const rows = exercise.sets.map((set, setIndex) => {
+          const label = `${cardio ? "Отрезок" : "Подход"} ${setIndex + 1}`;
+          const inputs = fields.map(field => `<label>${field.label}<input type="number" inputmode="${field.key === "reps" ? "numeric" : "decimal"}"
+            min="${field.min}" max="${field.max}" step="${field.step}" required data-field="${field.key}"
+            aria-label="${label}, ${field.label.toLowerCase()}" value="${safe(set[field.key])}"></label>`).join("");
+          return `<div class="set${cardio ? " cardio" : ""}" data-exercise="${exerciseIndex}" data-set="${setIndex}">
+            <span aria-hidden="true">${setIndex + 1}</span>${inputs}
+            ${active ? `<button class="icon check" data-action="check" aria-pressed="${set.done}" aria-label="Отметить: ${label.toLowerCase()}">✓</button>` : '<span aria-hidden="true"></span>'}
+            <button class="icon" data-action="remove-set" aria-label="Удалить: ${label.toLowerCase()}">−</button></div>`;
+        }).join("");
+        return `<section class="panel" data-exercise="${exerciseIndex}"><div class="split"><h3>${safe(entry.name)}</h3>
+          <button class="subtle" data-action="replace-exercise">Заменить</button></div>${rows}
+          <div class="exercise-actions"><button class="subtle" data-action="add-set">${cardio ? "+ Отрезок" : "+ Подход"}</button>
+          <button class="subtle danger" data-action="remove-exercise">Убрать упражнение</button></div></section>`;
+      }).join("");
+      return heading(safe(title(session)), subheading, '<button class="icon" data-action="back-editor" aria-label="К календарю">‹</button>')
+        + `<p class="hint" style="margin:0 0 12px">${active ? "Впиши фактические значения и отметь выполненные подходы галочкой." : "Настрой упражнения и значения для каждого подхода."}</p>`
+        + cards + `<section class="editor-actions"><button class="secondary full" data-action="add-exercise">+ Добавить упражнение</button>
+          <p id="editor-error" class="error" role="alert" hidden></p>
+          <button class="primary full" data-action="${active ? "finish" : "back-editor"}">${active ? "Завершить тренировку" : "Сохранить план"}</button></section>`;
+    }
+
+    function editorError(message) {
+      const error = document.querySelector("#editor-error");
+      error.textContent = message;
+      error.hidden = false;
+      notify(message);
+    }
+
+    function showDialog(name, contents) {
+      dialog.innerHTML = `<div class="split"><h2 id="dialog-title">${name}</h2><button class="icon" data-action="close-dialog" aria-label="Закрыть">×</button></div>${contents}`;
+      if (!dialog.open) dialog.showModal();
+    }
+
+    function chooseTemplate(mode) {
+      const buttons = catalog.templates.map(item => `<button class="list-button" data-action="choose-template" data-mode="${mode}" data-value="${safe(item.id)}">
+        <strong>${safe(item.name)}</strong><span class="hint">${item.exercises.length} упр.</span></button>`).join("");
+      showDialog("Тип тренировки", `<p class="hint">${safe(fullFormat.format(asDate(selectedDay)))}</p><div>${buttons}</div>`);
+    }
+
+    function chooseExercise(exerciseIndex) {
+      const session = currentSession();
+      const used = new Set(session.exercises.map(exercise => exercise.exerciseId));
+      const options = catalog.exercises.filter(exercise => !used.has(exercise.id)).map(exercise =>
+        `<option value="${safe(exercise.id)}">${safe(exercise.name)}</option>`
+      ).join("");
+      const name = exerciseIndex === null ? "Добавить упражнение" : "Заменить упражнение";
+      showDialog(name, options ? `<div class="form"><label>Упражнение<select id="exercise-choice">${options}</select></label>
+        <button class="primary" data-action="choose-exercise" data-value="${exerciseIndex ?? ""}">${exerciseIndex === null ? "Добавить" : "Заменить"}</button></div>`
+        : '<p class="hint">Все упражнения из списка уже добавлены.</p>');
+    }
+
+    function selectDay(key, scroll = false) {
+      selectedDay = key;
+      displayedMonth = monthStart(asDate(key));
+      selectedSessionId = null;
+      if (scroll) go("home");
+      else render();
+    }
+
+    function openEditor(session, start = false) {
+      if (start && session.status === "planned") {
+        session.status = "active";
+        session.demo = false;
+        persist();
+      }
+      viewSessionId = session.id;
+      selectedSessionId = session.id;
+      go("editor");
+    }
+
+    function validRow(row) {
+      return Array.from(row.querySelectorAll("input")).every(input => input.checkValidity());
+    }
+
+    function finishWorkout() {
+      const session = currentSession();
+      if (session.status !== "active") return;
+      const exercises = session.exercises.map(exercise => ({
+        ...exercise, sets: exercise.sets.filter(set => set.done)
+      })).filter(exercise => exercise.sets.length > 0);
+      if (!exercises.length) {
+        editorError("Отметь галочкой хотя бы один выполненный подход.");
+        return;
+      }
+      session.exercises = exercises;
+      session.status = "completed";
+      session.finishedAt = Date.now();
+      persist();
+      detailReturn = "home";
+      go("detail");
+      if (!savingFailed) notify("Тренировка сохранена");
+    }
+
+    function editorClick(action, button) {
+      const session = currentSession();
+      const section = button.closest("[data-exercise]");
+      const exerciseIndex = section ? Number(section.dataset.exercise) : null;
+      const exercise = session.exercises[exerciseIndex];
+      const row = button.closest("[data-set]");
+      const setIndex = row ? Number(row.dataset.set) : null;
+
+      if (action === "back-editor") {
+        if (session.demo && session.status === "planned") session.demo = false;
+        persist();
+        go("home");
+      } else if (action === "finish") {
+        finishWorkout();
+      } else if (action === "add-exercise" || action === "replace-exercise") {
+        chooseExercise(exerciseIndex);
+      } else if (action === "check") {
+        const set = exercise.sets[setIndex];
+        if (!set.done && !validRow(row)) {
+          row.setAttribute("aria-invalid", "true");
+          row.querySelector("input:invalid")?.focus();
+          notify("Проверь значения в этом подходе.");
+          return;
+        }
+        set.done = !set.done;
+        row.removeAttribute("aria-invalid");
+        button.setAttribute("aria-pressed", String(set.done));
+        document.querySelector("#editor-error").hidden = true;
+        persist();
+      } else if (action === "add-set") {
+        const previous = exercise.sets.at(-1);
+        exercise.sets.push({ ...previous, done: false });
+        persist();
+        render();
+        app.querySelector(`[data-exercise="${exerciseIndex}"][data-set="${exercise.sets.length - 1}"] input`)?.focus();
+      } else if (action === "remove-set") {
+        if (exercise.sets.length === 1) {
+          notify("Чтобы убрать последний подход, убери упражнение целиком.");
+          return;
+        }
+        exercise.sets.splice(setIndex, 1);
+        persist();
+        render();
+      } else if (action === "remove-exercise") {
+        session.exercises.splice(exerciseIndex, 1);
+        persist();
+        render();
+      }
+    }
+
+    document.addEventListener("click", event => {
+      const button = event.target.closest("button[data-action]");
+      if (!button) return;
+      const { action, value, mode } = button.dataset;
+      if (action === "retry") {
+        load();
+      } else if (action === "view") {
+        go(value);
+      } else if (action === "day") {
+        selectDay(value);
+        app.querySelector('[data-action="day"][aria-pressed="true"]')?.focus({ preventScroll: true });
+      } else if (action === "today") {
+        selectDay(dayKey(new Date()), true);
+      } else if (action === "month") {
+        displayedMonth = new Date(displayedMonth.getFullYear(), displayedMonth.getMonth() + Number(value), 1, 12);
+        if (!selectedDay.startsWith(dayKey(displayedMonth).slice(0, 7))) {
+          selectedDay = dayKey(displayedMonth);
+          selectedSessionId = null;
+        }
+        render();
+        app.querySelector(`[data-action="month"][data-value="${value}"]`)?.focus({ preventScroll: true });
+      } else if (action === "plan") {
+        chooseTemplate("planned");
+      } else if (action === "pick-session") {
+        selectedSessionId = value;
+        render();
+      } else if (action === "start") {
+        if (value) openEditor(sessions.find(item => item.id === value), true);
+        else chooseTemplate("active");
+      } else if (action === "edit") {
+        openEditor(sessions.find(item => item.id === value));
+      } else if (action === "detail") {
+        detailReturn = view;
+        viewSessionId = value;
+        go("detail");
+      } else if (action === "back-detail") {
+        go(detailReturn);
+      } else if (action === "close-dialog") {
+        dialog.close();
+      } else if (action === "choose-template") {
+        const session = newSession(value, selectedDay, mode);
+        sessions.push(session);
+        persist();
+        dialog.close();
+        openEditor(session);
+      } else if (action === "choose-exercise") {
+        const id = dialog.querySelector("#exercise-choice").value;
+        const entry = definition(id);
+        const session = currentSession();
+        const suggested = template(session.templateId)?.exercises.find(item => item.exerciseId === id);
+        const exampleSet = entry.kind === "cardio" ? { minutes: 15 } : { weight: 0, reps: 12 };
+        const sets = (suggested?.sets ?? [exampleSet]).map(set => ({ ...set, done: false }));
+        const exercise = { exerciseId: id, sets };
+        if (value === "") session.exercises.push(exercise);
+        else session.exercises[Number(value)] = exercise;
+        persist();
+        dialog.close();
+        render();
+        const index = value === "" ? session.exercises.length - 1 : Number(value);
+        app.querySelector(`section[data-exercise="${index}"] h3`)?.scrollIntoView({ block: "nearest" });
+      } else if (action === "remove-demos") {
+        showDialog("Удалить примеры?", '<p class="hint">Демонстрационные записи будут удалены из календаря, истории и прогресса.</p><div class="form"><button class="primary" data-action="confirm-remove-demos">Удалить примеры</button></div>');
+      } else if (action === "confirm-remove-demos") {
+        sessions = sessions.filter(session => !session.demo);
+        persist();
+        dialog.close();
+        go("history");
+      } else if (view === "editor") {
+        editorClick(action, button);
+      }
+    });
+
+    app.addEventListener("input", event => {
+      const input = event.target.closest("input[data-field]");
+      if (!input || view !== "editor") return;
+      const row = input.closest("[data-set]");
+      const set = currentSession().exercises[Number(row.dataset.exercise)].sets[Number(row.dataset.set)];
+      set[input.dataset.field] = input.value === "" ? null : input.valueAsNumber;
+      if (validRow(row)) {
+        row.removeAttribute("aria-invalid");
+      } else if (set.done) {
+        set.done = false;
+        row.querySelector(".check")?.setAttribute("aria-pressed", "false");
+      }
+      persist();
+    });
+
+    app.addEventListener("change", event => {
+      const input = event.target;
+      if (input.id === "progress-exercise") progressId = input.value;
+      else if (input.id === "progress-metric") metric = input.value;
+      else return;
+      render();
+      document.getElementById(input.id)?.focus({ preventScroll: true });
+    });
+
+    load();
+
+  </script>
+</body>
+</html>
